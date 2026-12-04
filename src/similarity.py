@@ -78,15 +78,34 @@ def group_profiles(con, group):
     return players, z
 
 
-def similar_players(con, player_id, team_id, n=10):
+def row_of(players, player_id, team_id):
+    """The position of this player-season in group_profiles' output."""
+    return players.index[(players.player_id == player_id) & (players.team_id == team_id)][0]
+
+
+def similar_players(con, player_id, team_id, n=10, exclude_league=None):
     """The n players in the same position group whose profiles are most
     similar to this player's, best first, with a `similarity` column (-1 to 1).
-    The player's own rows (one per club) are left out."""
+    The player's own rows (one per club) are left out, and so is
+    `exclude_league` if given ("the most similar players in the other
+    leagues"). The z-scores still use the whole group, so they mean the same
+    thing as the percentiles."""
     players, z = group_profiles(con, position_group(con, player_id, team_id))
-    me = players.index[(players.player_id == player_id) & (players.team_id == team_id)][0]
-    players["similarity"] = cosine_similarity(z[[me]], z)[0]
+    players["similarity"] = cosine_similarity(z[[row_of(players, player_id, team_id)]], z)[0]
     others = players[players.player_id != player_id]
+    if exclude_league:
+        others = others[others.league != exclude_league]
     return others.nlargest(n, "similarity")[PLAYER_COLUMNS + ["similarity"]].reset_index(drop=True)
+
+
+def distinctive_metrics(con, player_id, team_id, k=4):
+    """The k metrics on which this player is furthest from the group average,
+    in either direction (largest |z|), most distinctive first. These drive the
+    cosine similarity most, so they are the ones worth showing next to it."""
+    players, z = group_profiles(con, position_group(con, player_id, team_id))
+    mine = z[row_of(players, player_id, team_id)]
+    order = sorted(range(len(METRICS)), key=lambda i: -abs(mine[i]))
+    return [list(METRICS)[i] for i in order[:k]]
 
 
 def main():
