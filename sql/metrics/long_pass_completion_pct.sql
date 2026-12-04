@@ -1,4 +1,4 @@
--- Long pass completion %: completed passes longer than 30 yards as a share of attempted ones, not counting throw-ins or passes whose outcome is Unknown or Injury Clearance.
+-- Long pass completion %: completed passes longer than 30 yards as a share of attempted ones, not counting throw-ins or passes whose outcome is Unknown or Injury Clearance; pulled toward the position group's average when attempts are few (empirical Bayes, see completion_priors).
 SELECT player_id, team_id,
        count(*) FILTER (WHERE pass_outcome IS NULL) AS completed,  -- NULL outcome = completed
        count(*) AS attempted

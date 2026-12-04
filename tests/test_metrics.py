@@ -10,6 +10,8 @@ import itertools
 import math
 
 import duckdb
+import numpy as np
+import pandas as pd
 import pytest
 
 from src import metrics
@@ -136,6 +138,13 @@ def test_touches_in_box_are_received_balls_inside_the_box():
     assert counts(fake_database(events, []), "touches_in_box_p90") == {1: 1}
 
 
+def passes(player_id, short_done, short_failed, long_done, long_failed):
+    """Hand-made passes: short ones are 10 yards, long ones 35."""
+    made = [(10.0, None)] * short_done + [(10.0, "Incomplete")] * short_failed
+    made += [(35.0, None)] * long_done + [(35.0, "Incomplete")] * long_failed
+    return [event("Pass", player_id, pass_length=length, pass_outcome=outcome) for length, outcome in made]
+
+
 def test_per90_values_and_percentiles_on_a_tiny_league():
     # Three CMs with enough minutes, one without, and a lone CB.
     players = [(1, "CM", 900), (2, "CM", 1800), (3, "CM", 900), (4, "CM", 899), (5, "CB", 1000)]
@@ -143,34 +152,93 @@ def test_per90_values_and_percentiles_on_a_tiny_league():
         [event("Pressure", 1) for _ in range(10)]      # 10 in 900 min  -> 1.0 per 90
         + [event("Pressure", 2) for _ in range(10)]    # 10 in 1800 min -> 0.5 per 90
         + [event("Pressure", 4) for _ in range(50)]    # under 900 minutes: left out
-        # Player 1: 3 of 4 passes completed. A throw-in and an Unknown outcome are not counted.
-        + [event("Pass", 1, pass_length=10.0) for _ in range(3)]
-        + [event("Pass", 1, pass_length=35.0, pass_outcome="Incomplete"),
-           event("Pass", 1, pass_length=10.0, pass_type="Throw-in", pass_outcome="Incomplete"),
+        # Player 1: 60 of 100 passes, 10 of the 20 long ones. A throw-in and an
+        # Unknown outcome are not counted.
+        + passes(1, 50, 30, 10, 10)
+        + [event("Pass", 1, pass_length=10.0, pass_type="Throw-in", pass_outcome="Incomplete"),
            event("Pass", 1, pass_length=10.0, pass_outcome="Unknown")]
-        + [event("Pass", 3, pass_length=40.0)]          # player 3: 1 of 1, and it was long
+        # Player 3: 90 of 100, 18 of the 20 long ones. Player 2 attempts none.
+        + passes(3, 72, 8, 18, 2)
     )
     con = fake_database(events, players)
     metrics.build(con)
     rows = {r[0]: r[1:] for r in con.execute("""
         SELECT player_id, pressures_p90, pressures_p90_percentile,
-               pass_completion_pct, pass_completion_pct_percentile,
-               long_pass_completion_pct, long_pass_completion_pct_percentile
+               pass_completion_pct_raw, pass_completion_pct_attempts, pass_completion_pct_percentile,
+               long_pass_completion_pct_raw, long_pass_completion_pct_attempts
         FROM player_stats""").fetchall()}
     assert set(rows) == {1, 2, 3, 5}  # player 4 is under 900 minutes
     # Pressures per 90, and percentile in the CM group: 0, 50 and 100.
     assert rows[1][:2] == (1.0, 100.0)
     assert rows[2][:2] == (0.5, 50.0)
     assert rows[3][:2] == (0.0, 0.0)
-    # Pass completion: player 1 75%, player 3 100%. Player 2 attempted none, so
-    # has no value and no percentile, and is not ranked with the others.
-    assert rows[1][2:4] == (75.0, 0.0)
-    assert rows[3][2:4] == (100.0, 100.0)
-    assert rows[2][2:4] == (None, None)
-    # Long passes (over 30 yards): player 1 0 of 1, player 3 1 of 1.
-    assert rows[1][4] == 0.0 and rows[3][4] == 100.0
+    # Raw completion and attempts. Player 2 attempted none, so has no value and
+    # no percentile, and is not ranked with the others.
+    assert rows[1][2:] == (60.0, 100, 0.0, 50.0, 20)
+    assert rows[3][2:] == (90.0, 100, 100.0, 90.0, 20)
+    assert rows[2][2:] == (None, None, None, None, None)
     # A group of one: the lone CB gets percentile 0.
     assert rows[5][1] == 0.0
+
+
+def test_small_sample_adjustment_on_the_tiny_league():
+    """The same tiny league, worked on paper.
+
+    Pass completion, CMs: rates 0.60 and 0.90 from 100 attempts each.
+        mean = 0.75, observed variance = 0.045 (sample variance of two values),
+        avg(1/n) = 0.01
+        real variance = (0.045 - 0.75 x 0.25 x 0.01) / (1 - 0.01) = 0.0435606
+        k = 0.75 x 0.25 / 0.0435606 - 1 = 3.3043
+        player 1: 100 x (60 + 0.75 x 3.3043) / (100 + 3.3043) = 60.48
+    Long passes, CMs: rates 0.50 and 0.90 from 20 attempts each.
+        mean = 0.70, observed variance = 0.08, avg(1/n) = 0.05
+        real variance = (0.08 - 0.70 x 0.30 x 0.05) / 0.95 = 0.0731579
+        k = 0.70 x 0.30 / 0.0731579 - 1 = 1.8705
+    """
+    players = [(1, "CM", 900), (2, "CM", 1800), (3, "CM", 900)]
+    con = fake_database(passes(1, 50, 30, 10, 10) + passes(3, 72, 8, 18, 2), players)
+    metrics.build(con)
+    priors = {m: (mean, k) for m, mean, k in con.execute(
+        "SELECT metric, prior_mean_pct, prior_attempts FROM completion_priors WHERE position_group = 'CM'").fetchall()}
+    assert priors["pass_completion_pct"] == (pytest.approx(75.0), pytest.approx(3.3043, rel=1e-4))
+    assert priors["long_pass_completion_pct"] == (pytest.approx(70.0), pytest.approx(1.8705, rel=1e-4))
+    adjusted = dict(con.execute("SELECT player_id, pass_completion_pct FROM player_stats").fetchall())
+    assert adjusted[1] == pytest.approx(60.48, abs=0.005)
+    # Each adjusted value sits between the player's raw rate and the group mean.
+    assert 60 < adjusted[1] < 75 < adjusted[3] < 90
+    assert adjusted[2] is None
+
+
+def test_the_adjustment_recovers_a_known_spread():
+    """Simulate 3,000 players whose true rates come from a known Beta prior
+    (mean 0.6, worth k = 40 attempts), give each 10 to 300 attempts, and check
+    that the method-of-moments estimate finds the prior again."""
+    rng = np.random.default_rng(2015)
+    n_players, mean, k = 3000, 0.6, 40
+    true_rates = rng.beta(mean * k, (1 - mean) * k, n_players)
+    attempts = rng.integers(10, 301, n_players)
+    completed = rng.binomial(attempts, true_rates)
+    simulated = pd.DataFrame({"player_id": range(n_players), "completed": completed, "attempted": attempts})
+    con = duckdb.connect()
+    con.register("simulated", simulated)
+    con.execute("""CREATE TABLE player_seasons AS
+        SELECT player_id, 1 AS team_id, 1000.0 AS minutes, 'CM' AS position_group FROM simulated""")
+    con.execute("""CREATE TABLE metric_totals AS
+        SELECT 'long_pass_completion_pct' AS metric, player_id, 1 AS team_id,
+               completed::DOUBLE AS total, attempted::INTEGER AS attempted FROM simulated""")
+    con.execute(metrics.COMPLETION_PRIORS_SQL)
+    prior_mean, prior_attempts = con.execute("SELECT prior_mean_pct, prior_attempts FROM completion_priors").fetchone()
+    assert prior_mean == pytest.approx(100 * mean, abs=1)
+    assert prior_attempts == pytest.approx(k, rel=0.15)
+
+
+def test_the_build_stops_when_the_spread_cannot_be_estimated():
+    # One CM with passes: no spread between players can be measured, so there
+    # is no prior. The build refuses, and its transaction leaves no table behind.
+    con = fake_database(passes(1, 50, 30, 10, 10), [(1, "CM", 900)])
+    with pytest.raises(ValueError, match="cannot estimate"):
+        metrics.build(con)
+    assert con.execute("SELECT count(*) FROM information_schema.tables WHERE table_name = 'player_stats'").fetchone()[0] == 0
 
 
 # ---------- the built database ----------
@@ -227,6 +295,22 @@ def test_percentiles_run_from_0_to_100_in_every_group(stats):
             values = sorted(r[metric] for r in rows)
             if values[-1] != values[-2]:
                 assert max(pct) == 100, (metric, group)
+
+
+def test_adjusted_completion_follows_the_formula(db, stats):
+    # adjusted = (completed + k x group mean) / (attempts + k), recomputed in
+    # Python from the raw %, the attempts and the group's prior.
+    priors = {(m, g): (mean / 100, k) for m, g, mean, k in db.execute(
+        "SELECT metric, position_group, prior_mean_pct, prior_attempts FROM completion_priors").fetchall()}
+    for metric in [m for m in metrics.METRICS if not metrics.is_per90(m)]:
+        for r in stats:
+            mean, k = priors[(metric, r["position_group"])]
+            attempts = r[f"{metric}_attempts"]
+            completed = r[f"{metric}_raw"] / 100 * attempts
+            assert r[metric] == pytest.approx(100 * (completed + k * mean) / (attempts + k)), (metric, r["player_name"])
+            # It always lies between the raw rate and the group mean.
+            low, high = sorted([r[f"{metric}_raw"], 100 * mean])
+            assert low - 1e-9 <= r[metric] <= high + 1e-9
 
 
 def test_every_event_counted_is_in_a_match_where_the_player_has_minutes(db):
