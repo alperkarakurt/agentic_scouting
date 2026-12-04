@@ -257,7 +257,7 @@ def remove_twelfth_player(spells, fixes):
     Pattern found in the lineups: a player goes off for treatment
     ('Player Off'), a substitute comes on, and the lineups also show the
     injured player coming back ('Player On') instead of being substituted.
-    That puts 12 on the pitch. The substitute replaced him, so whenever a
+    That puts 12 on the pitch. The substitute replaced that player, so whenever a
     substitution leaves 12 on, the player who most recently went off for
     treatment leaves at that moment.
     """

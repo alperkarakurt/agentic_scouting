@@ -161,7 +161,7 @@ TEAM_MINUTES = """
         FROM lineup_spells GROUP BY ALL
     ),
     -- Team-matches where a player left for good or for a while with nobody
-    -- replacing him: a red card, or a 'Player Off' (treatment or a late injury).
+    -- replacing them: a red card, or a 'Player Off' (treatment or a late injury).
     explained AS (
         SELECT DISTINCT match_id, team_id FROM sending_offs
         UNION

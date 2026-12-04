@@ -8,7 +8,7 @@ from src.metrics import MIN_MINUTES
 
 @pytest.mark.parametrize("typed, expected", [
     ("N'Golo Kanté", "ngolo kante"),
-    ("N''Golo Kanté", "ngolo kante"),         # how the StatsBomb data spells his full name
+    ("N''Golo Kanté", "ngolo kante"),         # how the StatsBomb data spells the full name
     ("Zlatan Ibrahimović", "zlatan ibrahimovic"),
     ("Martin Ødegaard", "martin odegaard"),   # ø is not an o with an accent mark in Unicode
     ("Jean-Michaël Seri", "jean michael seri"),
@@ -55,7 +55,7 @@ def test_silva_lists_the_players_called_silva_and_picks_none(db):
     assert match["status"] == "ambiguous"
     listed = {c["player_name"] for c in match["candidates"]}
     assert {"David Silva", "Thiago Silva"} <= listed
-    assert "Neymar" not in listed   # Silva is only in his full name
+    assert "Neymar" not in listed   # Silva is only in Neymar's full name
     assert match["total_candidates"] >= len(match["candidates"])
 
 
