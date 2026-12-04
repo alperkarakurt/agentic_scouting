@@ -296,13 +296,19 @@ def radar_chart(name, team=None):
             "path": path.relative_to(ROOT).as_posix()}
 
 
-FINISHING_COLUMNS = ["player_id", "player_name", "team", "league", "shots", "goals",
+FINISHING_COLUMNS = ["player_id", "player_name", "team", "league", "minutes", "shots", "goals",
                      "expected_goals_avg_finisher", "above_per100_mean", "above_per100_5", "above_per100_95"]
+# The fields a memo may use as shortlist columns for finishing (grounding accepts them).
+FINISHING_FIELDS = FINISHING_COLUMNS[4:] + ["p_better_pct"]
 
 
 def finishing_rows(con, where, params, limit):
     rows = con.execute(f"""
-        SELECT {', '.join(FINISHING_COLUMNS)}, p_better FROM finishing_skill
+        WITH season_minutes AS (   -- all clubs: the xG model pools a player's shots across clubs
+            SELECT player_id, round(sum(minutes))::INTEGER AS minutes FROM player_seasons GROUP BY player_id
+        )
+        SELECT {', '.join(FINISHING_COLUMNS)}, p_better
+        FROM finishing_skill LEFT JOIN season_minutes USING (player_id)
         WHERE {where} ORDER BY theta_mean DESC LIMIT {int(limit)}
     """, params).fetchall()
     out = []
@@ -323,7 +329,8 @@ def finishing_skill(name=None, league=None, limit=10):
     about = ("From the separate Bayesian xG project, fitted on 2015/16 non-penalty shots in these four leagues, "
              "players with at least 30 shots. above_per100: goals above an average finisher per 100 of the "
              "player's own shots (mean, then a 90% interval from _5 to _95). p_better_pct: the probability that "
-             "the player is a better finisher than average. Ranked by the estimated skill.")
+             "the player is a better finisher than average. Ranked by the estimated skill. A team like 'Genoa / AC Milan' "
+             "means the player's shots at both clubs were pooled; minutes are the total across those clubs.")
     applied = {"name": name, "league": league, "limit": limit}
     if name is None:
         where, params = ("contains(league, ?)", [league]) if league else ("true", [])

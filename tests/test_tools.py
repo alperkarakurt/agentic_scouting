@@ -226,6 +226,17 @@ def test_finishing_skill_ranking(db):
     assert result["players"][0]["player_name"] == best
 
 
+def test_finishing_skill_minutes_are_the_total_across_clubs(db):
+    """The xG model pools shots across clubs ("Genoa / AC Milan"), so the
+    minutes next to them are the player's total across those clubs."""
+    result, _ = call("finishing_skill", name="Suso")
+    row = result["players"][0]
+    assert row["team"] == "Genoa / AC Milan"
+    total = db.execute("SELECT sum(minutes) FROM player_seasons s JOIN players p USING (player_id) "
+                       "WHERE p.player_name = 'Suso'").fetchone()[0]
+    assert row["minutes"] == round(total)
+
+
 def test_finishing_skill_for_one_player(db):
     result, _ = call("finishing_skill", name="Ibrahimovic")
     assert result["status"] == "found"

@@ -32,6 +32,7 @@ import re
 
 from src import names, safety
 from src.metrics import METRIC_LABELS, METRICS, MIN_MINUTES
+from src.tools import FINISHING_FIELDS
 
 SYSTEM_PROMPT_FACTS = [MIN_MINUTES, len(METRICS)]
 # Labels and units that contain digits but state nothing: a season, and "per 90".
@@ -41,7 +42,10 @@ NOT_CLAIMS = re.compile(r"\b20\d\d\s*[/–-]\s*\d\d\b|\bper[ -]90\b", re.IGNOREC
 NUMBER = re.compile(r"(?<![\w.,])(-?\d{1,3}(?:,\d{3})+(?:\.\d+)?|-?\d+(?:\.\d+)?)(%)?(?:st|nd|rd|th)?(?!\w|[.,]\d)")
 LIST_MARKER = re.compile(r"^\s*\d+[.)]\s")
 CAVEAT_WORDS = {"age": r"\bages?\b", "contract": r"\bcontracts?\b", "fee": r"\bfees?\b"}
-IDENTITY_HEADERS = {"player", "team", "league", "minutes", "similarity"}
+IDENTITY_HEADERS = {"player", "team", "league"}
+# Columns checked against the player's field of the same name, every number
+# in the cell: minutes, similarity, and the finishing model's fields.
+FIELD_HEADERS = {names.normalise(field): field for field in ["minutes", "similarity", *FINISHING_FIELDS]}
 TOLERANCE_SLACK = 1e-9   # floating point: 0.125 is not exactly 0.125
 
 
@@ -190,6 +194,29 @@ def plain(cell):
     return re.sub(r"\[(.*?)\]\(.*?\)", r"\1", cell).replace("**", "").replace("*", "").strip()
 
 
+def player_cell(cell):
+    """The player's name from a Player cell, without a note in brackets: "Kanté (reference)"."""
+    return re.sub(r"\(.*?\)", " ", plain(cell)).strip()
+
+
+def table_start(lines):
+    """The index of the shortlist table's header row (first cell "Player"), or None."""
+    return next((i for i, line in enumerate(lines)
+                 if line.strip().startswith("|") and names.normalise(table_cells(line)[0]) == "player"), None)
+
+
+def table_rows(lines, start):
+    """(line index, cells) for each row under the header, separator skipped."""
+    rows = []
+    for i in range(start + 1, len(lines)):
+        if not lines[i].strip().startswith("|"):
+            break
+        cells = table_cells(lines[i])
+        if not set("".join(cells)) <= set("-: "):   # not the |---|---| separator
+            rows.append((i, cells))
+    return rows
+
+
 def split_cell(cell):
     """A metric cell "7.94 (98.3)": (numbers outside brackets, numbers inside)."""
     inside = " ".join(re.findall(r"\((.*?)\)", cell))
@@ -229,8 +256,9 @@ def check_row(cells, headers, record, all_sources, problems, line_no):
         outside, inside = split_cell(text)
         if metric:   # "value (percentile)": each half against its own field
             pairs = [(n, metric, "value") for n in outside] + [(n, f"{metric}_percentile", "percentile") for n in inside]
-        elif column in ("minutes", "similarity"):
-            pairs = [(n, column, column) for n in outside + inside]
+        elif column in FIELD_HEADERS:
+            field = FIELD_HEADERS[column]
+            pairs = [(n, field, field) for n in outside + inside]
         else:        # unknown column (reported by check_table): its numbers must at least trace somewhere
             for n in outside + inside:
                 verdicts.append(trace(n, all_sources) or untraced(problems, where, n))
@@ -247,24 +275,22 @@ def check_row(cells, headers, record, all_sources, problems, line_no):
 def check_table(lines, records, all_sources, problems):
     """The shortlist table (header starting with Player). Returns the line
     numbers it covers and one verdict per number in its rows."""
-    start = next((i for i, line in enumerate(lines)
-                  if line.strip().startswith("|") and names.normalise(table_cells(line)[0]) == "player"), None)
+    start = table_start(lines)
     if start is None:
         return set(), []
     headers = [plain(h) for h in table_cells(lines[start])]
     for header in headers:
-        if names.normalise(header) not in IDENTITY_HEADERS and not metric_for_header(header):
+        column = names.normalise(header)
+        if column not in IDENTITY_HEADERS and column not in FIELD_HEADERS and not metric_for_header(header):
             problems.append({"check": "column is not a known metric", "where": f"line {start + 1}",
                              "detail": f"{header!r}; use the metric names from the glossary"})
     covered, verdicts = {start}, []
     for i in range(start + 1, len(lines)):
         if not lines[i].strip().startswith("|"):
             break
-        covered.add(i)
-        cells = table_cells(lines[i])
-        if set("".join(cells)) <= set("-: "):
-            continue   # the |---|---| separator row
-        name = plain(cells[0])
+        covered.add(i)   # the separator row too, so it is not read as a paragraph
+    for i, cells in table_rows(lines, start):
+        name = player_cell(cells[0])
         key = find_player(records, name)
         if key is None:
             problems.append({"check": "player not in any tool result", "where": f"line {i + 1}",

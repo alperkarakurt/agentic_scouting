@@ -103,9 +103,11 @@ group, leagues and minimum minutes.
 A markdown table: | Player | Team | League | Minutes | then 3 or 4 metric columns that matter for the \
 question, each headed by the metric's name from the list below (for example ball_recoveries_p90), and a \
 Similarity column only when similarity was asked. Each metric cell is "value (percentile)", for example \
-"7.94 (98.3)"; if a tool gave you only the percentile, write just "(98.3)". Every number in a row must be \
-that player's own, from a tool result about that player. Leave the table out if there is no shortlist (for \
-example, when you must ask which player the scout means).
+"7.94 (98.3)"; if a tool gave you only the percentile, write just "(98.3)". For a finishing_skill \
+shortlist, head the columns with its field names instead (for example goals, above_per100_mean, \
+p_better_pct), one plain value per cell, and copy its team and minutes as they are. Every number in a row \
+must be that player's own, from a tool result about that player. Leave the table out if there is no \
+shortlist (for example, when you must ask which player the scout means, or when the answer is about teams).
 
 ## Players
 One short paragraph per shortlisted player, starting with the name in bold (**Name**): two plain-English \

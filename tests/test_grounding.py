@@ -205,3 +205,32 @@ def test_the_system_prompt_facts_trace():
 def test_a_secret_in_the_memo_is_caught():
     memo = GOOD + "\nsk-ant-api03-FAKEFAKEFAKEFAKE\n"
     assert "secret in the memo" in checks(run(memo))
+
+
+# ---------- finishing tables ----------
+
+FINISHING = {
+    "about": "From the separate Bayesian xG project ...",
+    "players": [{"player_id": 3672, "player_name": "Zlatan Ibrahimović", "team": "Paris Saint-Germain",
+                 "league": "Ligue 1", "minutes": 2834, "shots": 142, "goals": 31, "above_per100_mean": 1.57,
+                 "above_per100_5": -0.39, "above_per100_95": 4.61, "p_better_pct": 85.5}],
+}
+FINISHING_MEMO = """## Assumptions
+- "Best finishers" means the xG model's ranking.
+
+## Shortlist
+| Player | Team | League | Minutes | goals | above_per100_mean | p_better_pct |
+|---|---|---|---|---|---|---|
+| Zlatan Ibrahimović (top) | Paris Saint-Germain | Ligue 1 | 2,834 | 31 | 1.57 | 85.5 |
+
+## Caveats
+- No age, contract or fee data.
+"""
+
+
+def test_a_finishing_table_is_checked_field_by_field():
+    report = grounding.check(FINISHING_MEMO, [FINISHING], QUESTION, GLOSSARY)
+    assert report["passed"], report["problems"]
+    assert report["traced"]["tool results (that player's row)"] == 4   # minutes, goals, mean, p_better_pct
+    swapped = FINISHING_MEMO.replace("| 31 | 1.57 |", "| 31 | 4.61 |")   # the top of the interval, not the mean
+    assert checks(grounding.check(swapped, [FINISHING], QUESTION, GLOSSARY)) == ["table cell is not this player's value"]
