@@ -9,7 +9,7 @@ Usage:
 Raw files are read from RAW_DIR: the DATA_DIR environment variable if it is set
 (a sibling project's cache), else data/raw/. A match missing from it is
 downloaded first. Every run builds a fresh database for the leagues named, so
-old and new rows never mix.
+old and new rows never mix. The last step builds the metric tables (src/metrics.py).
 """
 
 import argparse
@@ -22,6 +22,7 @@ import warnings
 import duckdb
 import pandas as pd
 
+from src import metrics
 from src.config import DB_PATH, EXPECTED_MATCHES, LEAGUES, MATCHES_DIR, RAW_DIR, XG_FINISHING_CSV
 
 # ---------- position groups ----------
@@ -200,6 +201,8 @@ def flatten_event(e, match_id):
         "dribble_outcome": name(e.get("dribble", {}).get("outcome")),
         "interception_outcome": name(e.get("interception", {}).get("outcome")),
         "recovery_failure": bool(e.get("ball_recovery", {}).get("recovery_failure")),
+        # NULL means the ball was received; 'Incomplete' means it never arrived.
+        "ball_receipt_outcome": name(e.get("ball_receipt", {}).get("outcome")),
         "card": name(card),
     }
 
@@ -338,7 +341,7 @@ CREATE TABLE events (
     pass_shot_assist BOOLEAN, pass_goal_assist BOOLEAN,
     shot_xg DOUBLE, shot_type VARCHAR, shot_outcome VARCHAR, shot_body_part VARCHAR, shot_key_pass_id VARCHAR,
     duel_type VARCHAR, duel_outcome VARCHAR, dribble_outcome VARCHAR, interception_outcome VARCHAR,
-    recovery_failure BOOLEAN, card VARCHAR
+    recovery_failure BOOLEAN, ball_receipt_outcome VARCHAR, card VARCHAR
 );
 CREATE TABLE lineup_spells (
     match_id INTEGER, team_id INTEGER, player_id INTEGER, position VARCHAR,
@@ -489,6 +492,9 @@ def build(league_keys):
     con.unregister("players_df")
     con.execute(DERIVED_TABLES)
     finishing = load_finishing_skill(con)
+    # The per-90 table is built here too, so a fresh database is always complete.
+    # `python -m src.metrics` rebuilds just the metric tables after a definition changes.
+    metrics.build(con)
     con.close()
     os.replace(tmp_path, DB_PATH)
     return finishing
