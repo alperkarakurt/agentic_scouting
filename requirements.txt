@@ -1,0 +1,15 @@
+# Python 3.11. Install with: pip install -r requirements.txt
+# Where versions overlap with the sibling bayesian_xg project, they match it.
+statsbombpy==1.22.0      # StatsBomb Open Data client (no API key needed)
+requests==2.34.2         # installed with statsbombpy
+pandas==3.1.2
+numpy==2.4.6
+duckdb==2.0.1
+scikit-learn==1.9.1      # scaling and cosine similarity
+matplotlib==3.11.2       # radar charts
+anthropic==2.17.0        # Claude Messages API with tool use
+streamlit==1.68.0        # the one-page app
+PyYAML==6.0.4            # evals/questions.yaml
+python-dotenv==1.2.4     # reads the local .env file
+playwright==1.65.3       # README screenshot of the app
+pytest==9.2.0
