@@ -197,3 +197,26 @@ def test_cost_of_a_fallback_counts_both_attempts():
                  "cache_creation_input_tokens": 0, "cache_read_input_tokens": 10**6}]
     # 1M input at Sonnet 5.5 ($2) + 1M cache reads at Sonnet 5 ($0.20).
     assert agent.request_cost(usage(0, 0, iterations=attempts), "claude-sonnet-5-5") == pytest.approx(2.20)
+
+
+# ---------- progress and credentials ----------
+
+def test_progress_reports_every_step(db, tmp_path):
+    steps = []
+    client = FakeClient(message(call("player_profile", "t1", **KANTE), stop="tool_use"), message(text(memo())))
+    agent.ask("How often did Kanté win the ball back?", client=client, runs_dir=tmp_path, progress=steps.append)
+    assert steps == [f"Request 1 to {agent.MODEL}", 'Tool call 1: player_profile {"name": "N\'Golo Kanté"}',
+                     f"Request 2 to {agent.MODEL}", "Checking every number in the memo"]
+
+
+def test_missing_credentials_end_the_run_with_a_hint(db, tmp_path):
+    """With no credentials the SDK raises a plain TypeError, not an APIError."""
+    error = TypeError("Could not resolve authentication method. Expected one of api_key, auth_token, ...")
+    result = ask(FakeClient(error), tmp_path)
+    assert result["status"] == "api_error"
+    assert "ant auth login" in result["memo"] and "ant auth login" in logged(result)["requests"][0]["error"]
+
+
+def test_any_other_type_error_is_a_bug_and_is_raised(db, tmp_path):
+    with pytest.raises(TypeError, match="unexpected keyword"):
+        ask(FakeClient(TypeError("create() got an unexpected keyword argument 'x'")), tmp_path)

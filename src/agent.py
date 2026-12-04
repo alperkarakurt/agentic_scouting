@@ -29,6 +29,7 @@ client and never call the API.
 import argparse
 import json
 import os
+import sys
 import time
 from datetime import datetime
 
@@ -60,6 +61,9 @@ EXAMPLES = [
     "players in the other leagues?",
     "Compare Riyad Mahrez, Dimitri Payet and Ousmane Dembélé as wide creators.",
 ]
+
+NO_CREDENTIALS = "Could not resolve authentication method"
+CREDENTIALS_HINT = "Run `ant auth login`, or set ANTHROPIC_API_KEY in your environment or local .env."
 
 TOOL_LIMIT_NOTICE = (f"You have used all {MAX_TOOL_CALLS} tool calls. Write the memo now from the results you "
                      "already have, and say in the caveats what you could not check.")
@@ -190,10 +194,18 @@ def send(client, conversation, log, tool_choice=None):
         response = client.beta.messages.create(**request_settings(
             conversation["system"], conversation["tools"], conversation["messages"], tool_choice))
     except anthropic.APIError as e:
-        log["requests"].append({"error": f"{type(e).__name__}: {e}", "seconds": round(time.monotonic() - started, 2)})
-        return None
-    log_request(log, response, time.monotonic() - started)
-    return response
+        error = f"{type(e).__name__}: {e}"
+    except TypeError as e:
+        # With no credentials at all, the SDK raises a plain TypeError before
+        # sending anything. Any other TypeError is a bug, so it is raised.
+        if NO_CREDENTIALS not in str(e):
+            raise
+        error = f"No credentials. {CREDENTIALS_HINT}"
+    else:
+        log_request(log, response, time.monotonic() - started)
+        return response
+    log["requests"].append({"error": error, "seconds": round(time.monotonic() - started, 2)})
+    return None
 
 
 # ---------- the loop ----------
@@ -202,7 +214,18 @@ def calls_used(log):
     return len(log["tool_calls"])
 
 
-def run_tool_calls(response, log):
+def tell(progress, message):
+    """Report a step to whoever is watching (the app's status box, the CLI)."""
+    if progress:
+        progress(message)
+
+
+def brief(tool_input, limit=100):
+    text = json.dumps(tool_input, ensure_ascii=False)
+    return text if len(text) <= limit else text[:limit] + "…"
+
+
+def run_tool_calls(response, log, progress=None):
     """Run every tool call in a reply, in order, and return one tool_result
     block for each. Calls past the limit are answered with an error, not run:
     the API needs a result for every tool_use block it sent."""
@@ -210,6 +233,8 @@ def run_tool_calls(response, log):
     for block in response.content:
         if block.type != "tool_use":
             continue
+        if calls_used(log) < MAX_TOOL_CALLS:
+            tell(progress, f"Tool call {calls_used(log) + 1}: {block.name} {brief(block.input)}")
         if calls_used(log) >= MAX_TOOL_CALLS:
             text, is_error = json.dumps({"error": f"not run: the limit of {MAX_TOOL_CALLS} tool calls is reached"}), True
             log["skipped_calls"].append({"name": block.name, "input": block.input})
@@ -228,7 +253,7 @@ def reply_text(response):
     return "\n".join(block.text for block in response.content if block.type == "text").strip()
 
 
-def converse(client, conversation, log):
+def converse(client, conversation, log, progress=None):
     """Run the loop until the model answers or something stops it.
     Returns (memo text, status): status is the stop reason ("end_turn" when
     all went well), "api_error" or "request_limit"."""
@@ -237,15 +262,16 @@ def converse(client, conversation, log):
         if len(log["requests"]) >= MAX_REQUESTS:
             return "The run was stopped: too many requests.", "request_limit"
         out_of_calls = calls_used(log) >= MAX_TOOL_CALLS
+        tell(progress, f"Request {len(log['requests']) + 1} to {MODEL}")
         response = send(client, conversation, log, tool_choice={"type": "none"} if out_of_calls else None)
         if response is None:
-            return "The request to the Claude API failed; the run log has the error.", "api_error"
+            return f"The request to the Claude API failed: {log['requests'][-1]['error']}", "api_error"
         if response.stop_reason == "refusal":
             category = response.stop_details.category if response.stop_details else None
             return f"The model declined to answer (category: {category}).", "refusal"
         messages.append({"role": "assistant", "content": response.content})   # unchanged, as the API requires
         if response.stop_reason == "tool_use":
-            results = run_tool_calls(response, log)
+            results = run_tool_calls(response, log, progress)
             if calls_used(log) >= MAX_TOOL_CALLS and not out_of_calls:
                 # The notice is a text block after the results, in the same user
                 # turn, not inside a result (where it would read as tool output).
@@ -296,21 +322,24 @@ def run_cost(log):
     return None if None in costs else round(sum(costs), 4)
 
 
-def ask(question, client=None, runs_dir=RUNS_DIR):
+def ask(question, client=None, runs_dir=RUNS_DIR, progress=None):
     """Answer one scout's question. Returns a dict with the memo (grounding
-    line included), its status, the grounding report, the cost and the log path."""
+    line included), its status, the grounding report, the cost and the log path.
+    progress, if given, is called with a short message at every step."""
     client = client or make_client()
     log = new_log(question)
     conversation = {"system": system_prompt(), "tools": tools.tool_schemas(),
                     "messages": [{"role": "user", "content": question}]}
-    memo, status = converse(client, conversation, log)
+    memo, status = converse(client, conversation, log, progress)
     report = None
     if status == "end_turn":
+        tell(progress, "Checking every number in the memo")
         report = grounding.check(memo, successful_results(log), question, glossary())
         if not report["passed"]:
+            tell(progress, f"The check found {len(report['problems'])} problem(s): one repair round")
             log["drafts"].append({"memo": memo, "grounding": report})
             conversation["messages"].append({"role": "user", "content": repair_request(report, log)})
-            memo, status = converse(client, conversation, log)
+            memo, status = converse(client, conversation, log, progress)
             report = grounding.check(memo, successful_results(log), question, glossary()) if status == "end_turn" else None
     footer = grounding.summary(report) if report else f"Grounding check not run: the run ended with status {status!r}."
     if log["drafts"]:   # show both reports: the repair is part of the answer's history
@@ -338,12 +367,11 @@ def main():
     args = parser.parse_args()
     if not args.question and not args.example:
         parser.error("give a question or --example N")
-    result = ask(args.question or EXAMPLES[args.example - 1])
+    # Steps go to stderr, so stdout holds only the memo and its last line.
+    result = ask(args.question or EXAMPLES[args.example - 1], progress=lambda m: print(f"... {m}", file=sys.stderr))
     print(result["memo"])
     cost = "unknown" if result["cost_usd"] is None else f"${result['cost_usd']:.4f}"
     print(f"\nstatus: {result['status']}   cost: {cost}   log: {result['log_path']}")
-    if result["status"] == "api_error":
-        print("If the error is about authentication: run `ant auth login`, or set ANTHROPIC_API_KEY.")
 
 
 if __name__ == "__main__":

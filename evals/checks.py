@@ -49,15 +49,7 @@ def contains(text, phrase):
     return f" {names.normalise(phrase)} " in f" {names.normalise(text)} "
 
 
-def shortlist(memo):
-    """The shortlist table: one dict per row, keyed by normalised column name."""
-    lines = memo.splitlines()
-    start = grounding.table_start(lines)
-    if start is None:
-        return []
-    headers = [names.normalise(grounding.plain(h)) for h in grounding.table_cells(lines[start])]
-    return [{**dict(zip(headers, map(grounding.plain, cells))), "player": grounding.player_cell(cells[0])}
-            for _, cells in grounding.table_rows(lines, start)]
+shortlist = grounding.shortlist_rows
 
 
 def row_seasons(run, row):

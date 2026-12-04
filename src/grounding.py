@@ -307,6 +307,19 @@ def check_table(lines, records, all_sources, problems):
     return covered, verdicts
 
 
+def shortlist_rows(memo):
+    """The memo's shortlist table, one dict per row keyed by the normalised
+    column name ("team", "ball recoveries p90"), with "player" the bare name.
+    Used by the evals and the app, which read the table but do not check it."""
+    lines = memo.splitlines()
+    start = table_start(lines)
+    if start is None:
+        return []
+    headers = [names.normalise(plain(h)) for h in table_cells(lines[start])]
+    return [{**dict(zip(headers, map(plain, cells))), "player": player_cell(cells[0])}
+            for _, cells in table_rows(lines, start)]
+
+
 # ---------- paragraphs about one player ----------
 
 PLAYER_PARAGRAPH = re.compile(r"^\s*(?:[-*]\s+)?\*\*(.+?)\*\*")

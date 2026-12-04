@@ -23,6 +23,10 @@ from src.config import DB_PATH, ROOT, RUNS_DIR
 
 QUESTIONS = Path(__file__).with_name("questions.yaml")
 OUT_DIR = Path(__file__).parent
+README = ROOT / "README.md"
+# The README's eval table sits between these markers and is rewritten by
+# every full run, so it is generated, never typed.
+START, END = "<!-- eval-results:start -->", "<!-- eval-results:end -->"
 
 
 def load_questions(path=QUESTIONS):
@@ -104,7 +108,7 @@ def markdown(results, summary, settings):
                      f"{r['tool_calls']} | {'yes' if r['repaired'] else 'no'} | {money(r['cost_usd'])} | {r['log']} |")
     failures = [(r, c) for r in results for c in r["checks"] if not c["passed"]]
     if failures:
-        lines += ["", "## Failed checks", ""]
+        lines += ["", "### Failed checks", ""]
         lines += [f"- **{r['id']}** `{c['check']}`: {c['detail']}" for r, c in failures]
     return "\n".join(lines) + "\n"
 
@@ -122,6 +126,17 @@ def save(results, out_dir=OUT_DIR):
     return text
 
 
+def update_readme(results_markdown, readme=README):
+    """Put a full run's table (results.md without its title) into the README."""
+    text = readme.read_text(encoding="utf-8")
+    if START not in text or END not in text:
+        raise ValueError(f"{readme.name} has no {START} ... {END} markers")
+    before, rest = text.split(START, 1)
+    after = rest.split(END, 1)[1]
+    body = results_markdown.split("\n", 2)[2]   # drop "# Eval results" and the blank line after it
+    readme.write_text(f"{before}{START}\n{body}{END}{after}", encoding="utf-8")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--only", type=int, nargs="+", metavar="ID", help="run only these question ids")
@@ -130,8 +145,12 @@ def main():
     if args.only:
         questions = [q for q in questions if q["id"] in args.only]
     results = run_all(questions, every_question, agent.make_client())
+    text = save(results)
     print()
-    print(save(results))
+    print(text)
+    if not args.only and len(results) == len(load_questions()[1]):   # only a complete run goes in the README
+        update_readme(text)
+        print(f"Updated the eval table in {README.name}.")
 
 
 if __name__ == "__main__":

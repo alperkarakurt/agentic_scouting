@@ -260,3 +260,16 @@ def test_the_runner_stops_at_an_api_error(context, tmp_path):
     results = run.run_all([KANTE_QUESTION, KANTE_QUESTION], EVERY, FakeClient(error), runs_dir=tmp_path,
                           db_path=context["db_path"])
     assert len(results) == 1 and results[0]["status"] == "api_error" and results[0]["result"] == "FAIL"
+
+
+def test_a_full_run_rewrites_only_the_readme_table(tmp_path):
+    readme = tmp_path / "README.md"
+    readme.write_text(f"# Title\n\nIntro.\n\n{run.START}\nold table\n{run.END}\n\n## Limits\n", encoding="utf-8")
+    run.update_readme("# Eval results\n\nRun today. **1 of 1 questions passed**.\n\n| # |\n", readme=readme)
+    assert readme.read_text(encoding="utf-8") == (
+        f"# Title\n\nIntro.\n\n{run.START}\nRun today. **1 of 1 questions passed**.\n\n| # |\n{run.END}\n\n## Limits\n")
+
+
+def test_the_real_readme_has_the_markers_once():
+    text = run.README.read_text(encoding="utf-8")
+    assert text.count(run.START) == 1 and text.count(run.END) == 1 and text.index(run.START) < text.index(run.END)

@@ -24,7 +24,7 @@ DATA = ROOT / "data"
 DB_PATH = DATA / "scouting.duckdb"
 CHARTS_DIR = DATA / "charts"
 MATCHES_DIR = DATA / "matches"   # the four small match lists, always cached here
-RUNS_DIR = ROOT / "runs"
+RUNS_DIR = Path(os.environ.get("RUNS_DIR") or ROOT / "runs")   # agent run logs; tests point it elsewhere
 
 # The raw StatsBomb cache: events in <match_id>.json.gz, lineups in
 # lineups/<match_id>.json.gz. DATA_DIR lets this project reuse a sibling
