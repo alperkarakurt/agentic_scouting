@@ -43,6 +43,12 @@ POSITION_GROUPS = {
     "Secondary Striker": "ST",  # a StatsBomb position, though unused in these four seasons
 }
 
+# The groups in plain words, for chart titles and the agent's answers.
+GROUP_NAMES = {
+    "GK": "goalkeepers", "CB": "centre-backs", "FB": "full-backs", "CM": "central midfielders",
+    "AM": "attacking midfielders", "W": "wingers", "ST": "strikers",
+}
+
 # ---------- match clock ----------
 
 # StatsBomb's clock restarts at 45:00 when the second half kicks off, even if the

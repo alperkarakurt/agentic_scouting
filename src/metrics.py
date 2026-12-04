@@ -53,6 +53,27 @@ METRICS = {
     "long_pass_completion_pct": "passing",
 }
 
+# How each metric is named on charts and in the app.
+METRIC_LABELS = {
+    "np_goals_p90": "Non-penalty goals",
+    "np_xg_p90": "Non-penalty xG",
+    "shots_p90": "Shots",
+    "xa_p90": "xA",
+    "key_passes_p90": "Key passes",
+    "touches_in_box_p90": "Touches in box",
+    "prog_passes_p90": "Progressive passes",
+    "prog_carries_p90": "Progressive carries",
+    "final_third_passes_p90": "Passes into final third",
+    "dribbles_won_p90": "Successful dribbles",
+    "pressures_p90": "Pressures",
+    "att_third_pressures_p90": "Pressures in attacking third",
+    "ball_recoveries_p90": "Ball recoveries",
+    "interceptions_p90": "Interceptions",
+    "tackles_won_p90": "Tackles won",
+    "pass_completion_pct": "Pass completion %",
+    "long_pass_completion_pct": "Long pass completion %",
+}
+
 
 def metric_sql(metric):
     """The SELECT in sql/metrics/<metric>.sql, without a trailing semicolon."""
