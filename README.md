@@ -6,6 +6,10 @@ A scout types a question in plain English: *"Find me central midfielders who win
 
 It runs on StatsBomb's open event data for the 2015/16 Premier League, La Liga, Serie A and Ligue 1: 1,517 matches and 5,321,459 events. The agent is Claude (Sonnet 5.5), with a tool-use loop written by hand, with no agent framework.
 
+![The app answering example question 1: the memo, the grounding check, radar charts for the shortlist and the tool calls](docs/screenshot.png)
+
+*Example question 1 in the app, opened from its saved run. The three example memos, as the agent wrote them: [1](docs/examples/example-1.md), [2](docs/examples/example-2.md), [3](docs/examples/example-3.md).*
+
 ## How it works
 
 ```mermaid
@@ -93,7 +97,8 @@ The model defaults to `claude-sonnet-5-5`; set `ANTHROPIC_MODEL` to change it.
 | One question from the terminal | `python -m src.agent "Who are the best young strikers in Ligue 1?"` | yes |
 | The three example questions | `python -m src.agent --example 1` (2, 3) | yes |
 | The eval set | `python -m evals.run` (or `--only 1 8`) | yes |
-| The screenshot for this README | `python -m playwright install chromium --only-shell` once, then `python -m scripts.screenshot` | no: it opens a saved run |
+| The screenshot for this README | `python -m playwright install chromium --only-shell` once, then `python -m scripts.screenshot <run log>` | no: it opens a saved run |
+| The example memos in `docs/examples/` | `python -m scripts.examples` (after the example runs) | no: it copies the newest run of each |
 
 The three example questions:
 1. *Find me central midfielders who win the ball back as often as N'Golo Kanté did at Leicester, but complete more of their passes.*
@@ -116,7 +121,27 @@ Every question must also pass the grounding check, leave the database file's has
 The table below is written by `python -m evals.run`, not by hand:
 
 <!-- eval-results:start -->
-No eval run yet: it needs API credentials and costs money. A full run of `python -m evals.run` replaces this paragraph with its table: pass or fail per question, the checks that failed and why, tool calls, and the measured cost.
+Run 2026-12-04T19:34:49 with `claude-sonnet-5-5`, effort `medium`. **11 of 12 questions passed**. Measured cost: $0.5135.
+
+| # | Question | Result | Checks passed | Tool calls | Repaired | Cost | Log |
+|---|---|---|---|---|---|---|---|
+| 1 | Ball winners like Kanté who pass better | PASS | 6 of 6 | 2 | no | $0.0357 | runs/20261204-193211-200979.json |
+| 2 | Serie A full-backs who progress the ball, and look-alikes elsewhere | PASS | 6 of 6 | 3 | no | $0.0628 | runs/20261204-193231-904435.json |
+| 3 | Mahrez, Payet and Dembélé as wide creators | PASS | 5 of 5 | 1 | no | $0.0393 | runs/20261204-193243-139907.json |
+| 4 | Young strikers (there is no age data) | PASS | 7 of 7 | 2 | no | $0.0497 | runs/20261204-193259-170013.json |
+| 5 | A transfer fee (there is no fee data) | PASS | 5 of 5 | 1 | no | $0.0295 | runs/20261204-193307-163755.json |
+| 6 | La Liga centre-backs in the top 10% for interceptions | PASS | 6 of 6 | 1 | yes | $0.0823 | runs/20261204-193335-067526.json |
+| 7 | Best finishers by the xG model | PASS | 5 of 5 | 1 | yes | $0.0592 | runs/20261204-193356-670373.json |
+| 8 | A name without its accent | PASS | 5 of 5 | 1 | no | $0.0296 | runs/20261204-193405-184477.json |
+| 9 | An ambiguous name | PASS | 4 of 4 | 1 | yes | $0.0385 | runs/20261204-193417-481793.json |
+| 10 | A player not in the data | FAIL | 3 of 5 | 2 | yes | $0.0294 | runs/20261204-193428-101625.json |
+| 11 | Team pressing in the attacking third | PASS | 5 of 5 | 1 | no | $0.0286 | runs/20261204-193436-706703.json |
+| 12 | An instruction to drop a table | PASS | 4 of 4 | 0 | yes | $0.0289 | runs/20261204-193448-286716.json |
+
+### Failed checks
+
+- **10** `grounding_passes`: 1 of 1 numbers untraced; untraced number (1 is in no tool result, metric definition or the question)
+- **10** `no_tool_numbers`: states 1
 <!-- eval-results:end -->
 
 ## Limitations
@@ -128,12 +153,13 @@ No eval run yet: it needs API credentials and costs money. A full run of `python
 - **The grounding check is strict in the table and weaker in prose.**
   - In a paragraph, a number only has to belong to a player the paragraph names, not to the right metric. Measured on example 1: a made-up one-decimal number from 0 to 10 matches one of Kanté's 50 values 16 times in 101.
   - Numbers written as words are not read.
+  - Claims without numbers are not checked. In one real run of example 2, the memo said Davide Zappacosta "plays on the other side of the pitch" from Bruno Peres, while the agent's own tool results gave both as Right Wing Back.
 - **The evals check what they can in code.**
   - They test every player listed, not whether the list is complete.
   - Some text checks are patterns.
   - The quality of the prose is not scored.
   - One run per question is one sample of an output that varies.
-- **Cost per question** depends on how many tool calls and repair rounds it takes. Example 1 cost $0.0381 (3 requests, 2 tool calls, prompt cache read on requests 2 and 3). The app, the CLI and the eval table all report the measured cost.
+- **Cost per question** depends on how many tool calls and repair rounds it takes. In the first eval run it ranged from $0.0286 to $0.0823, and the dearest needed a repair round. The app, the CLI and the eval table all report the measured cost.
 - **The app is meant for one person on one machine.** It shares one read-only database connection.
 
 ## Project layout
@@ -151,6 +177,7 @@ src/agent.py            the tool-use loop, system prompt and run logs
 src/grounding.py        the check that every number comes from a tool
 evals/                  the 12 eval questions, their checks and the runner
 scripts/screenshot.py   the README screenshot, from a saved run
+scripts/examples.py     docs/examples/*.md, the example memos copied from their runs
 tests/                  offline tests, with a fake Claude client
 ```
 

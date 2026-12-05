@@ -79,6 +79,8 @@ def checks(report):
     ("p90 xG x2 3.5x", []),          # parts of words are not numbers
     ("the 2015/16 season", []),      # a season label, not two numbers
     ("7.49 per 90, per-90", [(7.49, 2)]),   # a unit, not a number
+    ("Bastia, Ligue 1, ST", []),      # a league's name (questions 9 and 10 of the first eval run)
+    ("1.81 goals per 100 shots", [(1.81, 2)]),   # the finishing model's unit (question 7)
     ("(98.3)", [(98.3, 1)]),
 ])
 def test_read_numbers(text, expected):

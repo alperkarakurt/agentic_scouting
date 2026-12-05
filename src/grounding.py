@@ -35,8 +35,11 @@ from src.metrics import METRIC_LABELS, METRICS, MIN_MINUTES
 from src.tools import FINISHING_FIELDS
 
 SYSTEM_PROMPT_FACTS = [MIN_MINUTES, len(METRICS)]
-# Labels and units that contain digits but state nothing: a season, and "per 90".
-NOT_CLAIMS = re.compile(r"\b20\d\d\s*[/–-]\s*\d\d\b|\bper[ -]90\b", re.IGNORECASE)
+# Labels and units that contain digits but state nothing: a season, a league's
+# name, "per 90", and "per 100 shots" (the finishing model's unit). The first
+# real eval run showed the last two: "Ligue 1" and "per 100" were flagged as
+# untraced claims and sent the model into repair rounds it could not win.
+NOT_CLAIMS = re.compile(r"\b20\d\d\s*[/–-]\s*\d\d\b|\bLigue 1\b|\bper[ -](?:90|100)\b", re.IGNORECASE)
 # A number: optional minus, thousands separators, decimals, an optional % or
 # ordinal suffix. Not part of a word ("p90", "x2") or of a longer number.
 NUMBER = re.compile(r"(?<![\w.,])(-?\d{1,3}(?:,\d{3})+(?:\.\d+)?|-?\d+(?:\.\d+)?)(%)?(?:st|nd|rd|th)?(?!\w|[.,]\d)")
