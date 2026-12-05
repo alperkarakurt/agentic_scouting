@@ -111,7 +111,9 @@ Similarity column only when similarity was asked. Each metric cell is "value (pe
 shortlist, head the columns with its field names instead (for example goals, above_per100_mean, \
 p_better_pct), one plain value per cell, and copy its team and minutes as they are. Every number in a row \
 must be that player's own, from a tool result about that player. Add a column only if you have its value \
-for every player in the table: no blank cells (the check rejects them). Leave the table out if there is no \
+for every player in the table: no blank cells and no words such as "n/a" or "not asked" in place of a value \
+(the check rejects them). Values only some players have, such as similarity scores, go in Players instead. \
+Leave the table out if there is no \
 shortlist (for example, when you must ask which player the scout means, or when the answer is about teams).
 
 ## Players

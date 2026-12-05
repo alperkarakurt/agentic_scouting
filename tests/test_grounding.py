@@ -245,9 +245,22 @@ def test_an_empty_column_is_one_problem():
     report = run(memo)
     assert checks(report) == ["empty table cells"]
     assert "'interceptions_p90'" in report["problems"][0]["where"]
-    assert "blank for 2 of 2 players" in report["problems"][0]["detail"]
+    assert "no value for 2 of 2 players" in report["problems"][0]["detail"]
 
 
 def test_a_missing_last_cell_counts_as_empty():
     memo = GOOD.replace("| 2,438 | 7.94 (98.3) |", "| 2,438 |")
     assert "empty table cells" in checks(run(memo))
+
+
+def test_words_in_place_of_a_value_count_as_empty():
+    """The second real run wrote "not asked" and "(not given)" in metric and similarity columns."""
+    memo = GOOD.replace("| 9.22 (100.0) |", "| (not given) |").replace("| 7.94 (98.3) |", "| not asked |")
+    report = run(memo)
+    assert checks(report) == ["empty table cells"]
+    assert "no value for 2 of 2 players" in report["problems"][0]["detail"]
+
+
+def test_a_percentile_alone_is_a_value():
+    memo = GOOD.replace("| 9.22 (100.0) |", "| (100.0) |")
+    assert "empty table cells" not in checks(run(memo))

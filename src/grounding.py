@@ -272,19 +272,29 @@ def check_row(cells, headers, record, all_sources, problems, line_no):
     return verdicts
 
 
-EMPTY_CELLS = {"", "-", "–", "—", "n/a", "na", "?"}
+BLANK = {"", "-", "–", "—", "n/a", "na", "?"}
+
+
+def has_no_value(header, cell):
+    """True for a cell that gives the scout nothing: blank or a dash, or, in a
+    column that holds numbers (every column but player, team and league), words
+    with no number, such as "not asked" or "(not given)"."""
+    text = plain(cell)
+    if names.normalise(header) in IDENTITY_HEADERS:
+        return text.lower() in BLANK
+    return not read_numbers(text)
 
 
 def check_empty_cells(headers, rows, start, problems):
-    """One problem per column with blank cells ("" or a dash). A blank cell
-    states no number, so nothing else would notice it, but a scout reads it
-    as missing data. The repair round then fills the column or drops it."""
+    """One problem per column with cells that hold no value. Such a cell states
+    no number, so nothing else would notice it, but a scout reads it as missing
+    data. The repair round then fills the column or drops it."""
     for column, header in enumerate(headers):
-        empty = [row for row in rows if column >= len(row[1]) or plain(row[1][column]).lower() in EMPTY_CELLS]
+        empty = [cells for _, cells in rows if column >= len(cells) or has_no_value(header, cells[column])]
         if empty:
             problems.append({"check": "empty table cells", "where": f"line {start + 1}, column {header!r}",
-                             "detail": f"blank for {len(empty)} of {len(rows)} players; fill it from a tool result "
-                                       f"for every player, or remove the column"})
+                             "detail": f"no value for {len(empty)} of {len(rows)} players (blank, a dash or words); "
+                                       f"fill it from a tool result for every player, or remove the column"})
 
 
 def check_table(lines, records, all_sources, problems):
