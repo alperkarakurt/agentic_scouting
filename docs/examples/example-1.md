@@ -2,9 +2,9 @@
 
 > Find me central midfielders who win the ball back as often as N'Golo Kanté did at Leicester, but complete more of their passes.
 
-Run `20261204-193211-200979.json` with `claude-sonnet-5-5`: 3 requests, 2 tool calls (`player_profile`, `search_players`), no repair round, cost $0.0357.
+Run `20261204-235558-004149.json` with `claude-sonnet-5-5`: 4 requests, 3 tool calls (`player_profile`, `search_players`, `search_players`), no repair round, cost $0.0432.
 
-Grounding check: all 31 numbers traced (15 to tool results (that player's row), 9 to tool results, 7 to tool results (that player)).
+Grounding check: all 47 numbers traced (21 to tool results (that player's row), 13 to tool results, 13 to tool results (that player)).
 
 The memo, exactly as the agent wrote it:
 
@@ -14,31 +14,32 @@ The memo, exactly as the agent wrote it:
 Which central midfielders in the four leagues recover the ball at least as often as N'Golo Kanté did at Leicester City, but complete a higher share of their passes?
 
 ## Assumptions
-- "Win the ball back" is read as ball_recoveries_p90. Kanté's value is 7.49 (97.6), so I used 7.49 as the minimum.
-- "Complete more of their passes" is read as pass_completion_pct. Kanté's value is 81.8 (54.2), so I required more than 81.8.
-- Position group is CM, across all four leagues, with at least 900 minutes (the default).
-- Results are sorted by pass completion. I added no other filters.
+- "Win the ball back" is ball_recoveries_p90. Kanté's value is 7.49, so I used ≥ 7.49 as the threshold.
+- "Complete more of their passes" is pass_completion_pct. Kanté's value is 81.8, so I used > 81.8 as the threshold.
+- The position group is CM, with percentiles against 296 central midfielders. The search covered all four leagues with the default minimum of 900 minutes.
+- I added tackles_won_p90 as a third column to show how much of the ball-winning comes from tackling. Kanté's own figure is 2.83 (97.3).
 
 ## Shortlist
-| Player | Team | League | Minutes | ball_recoveries_p90 | pass_completion_pct | 
-|---|---|---|---|---|---|
-| Lass Diarra | Olympique de Marseille | Ligue 1 | 2186 | 9.22 (100.0) | 86.1 (81.7) |
-| Lucas Biglia | Lazio | Serie A | 2438 | 7.94 (98.3) | 85.6 (79.7) |
-| Francesco Magnanelli | Sassuolo | Serie A | 3236 | 8.09 (99.3) | 82.9 (61.7) |
+| Player | Team | League | Minutes | ball_recoveries_p90 | pass_completion_pct | tackles_won_p90 |
+|---|---|---|---|---|---|---|
+| Lass Diarra | Olympique de Marseille | Ligue 1 | 2186 | 9.22 (100.0) | 86.1 (81.7) | 2.88 (98.3) |
+| Lucas Biglia | Lazio | Serie A | 2438 | 7.94 (98.3) | 85.6 (79.7) | 2.03 (80.0) |
+| Francesco Magnanelli | Sassuolo | Serie A | 3236 | 8.09 (99.3) | 82.9 (61.7) | 1.84 (71.9) |
 
 ## Players
-**Lass Diarra** recovers 9.22 balls per 90, the highest of the three, and completes 86.1% of his passes. He is the strongest match on both measures.
+**Lass Diarra** recovers the ball more often than anyone else in the group (9.22 per 90, 100th percentile). He also completes 86.1% of his passes and wins 2.88 tackles per 90, which is close to Kanté's 2.83. He is the closest match to Kanté and the better passer.
 
-**Lucas Biglia** recovers 7.94 balls per 90 and completes 85.6% of his passes. He gives a clear passing improvement on Kanté's 81.8 while still recovering the ball at an elite rate.
+**Lucas Biglia** recovers 7.94 balls per 90 and completes 85.6% of his passes. His tackling (2.03 per 90) is clearly lower than Kanté's. He is a safe, accurate ball-winner rather than a tackling specialist.
 
-**Francesco Magnanelli** recovers 8.09 balls per 90 and completes 82.9% of his passes. His passing edge over Kanté is small, but he played the most minutes of the three.
+**Francesco Magnanelli** recovers 8.09 balls per 90 and has played the most minutes of the three (3236). His pass completion of 82.9% is only just above Kanté's 81.8%. His tackling is the lowest of the three at 1.84 per 90.
 
 ## Caveats
 - The data covers one season (2015/16) only. It has no age, contract or fee information.
-- Only three players passed both filters.
-- Ball recoveries are only one part of winning the ball back. I did not filter on interceptions or tackles. Kanté is at the 99.7th percentile for interceptions and the 97.3rd for tackles won.
-- Pass completion does not account for how difficult the passes are. Kanté's progressive and final-third passing numbers are modest.
+- Only three players pass both filters, because the thresholds are tight. Kanté's recovery rate is at the 97.6th percentile.
+- Pass completion depends on role and team style, so a higher rate does not mean a more difficult or more valuable passing profile. Kanté's own figure is 81.8 (54.2 percentile).
+- This search did not look at interceptions. Kanté is at the 99.7th percentile for them, at 3.05 per 90.
 
 ## Metric definitions
-- ball_recoveries_p90: Ball recoveries per 90: Ball Recovery events (winning a loose ball), not counting those StatsBomb flags as a failed recovery.
-- pass_completion_pct: Pass completion %: completed passes as a share of attempted passes, not counting throw-ins or passes whose outcome is Unknown or Injury Clearance; pulled toward the position group's average when attempts are few (empirical Bayes, see completion_priors).
+- ball_recoveries_p90: Ball Recovery events (winning a loose ball), not counting those StatsBomb flags as a failed recovery.
+- pass_completion_pct: completed passes as a share of attempted passes, not counting throw-ins or passes whose outcome is Unknown or Injury Clearance. It is pulled toward the position group's average when attempts are few (empirical Bayes, see completion_priors).
+- tackles_won_p90: Duel events of type Tackle with outcome Won, Success In Play or Success Out (the data's other tackle outcomes are Lost In Play and Lost Out).
