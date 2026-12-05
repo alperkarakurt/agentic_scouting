@@ -41,6 +41,7 @@ flowchart LR
    - Every run is logged to `runs/<timestamp>.json`: each request's tokens, cost and serving model, plus each tool call's input and result.
 5. **Grounding** (`src/grounding.py`): every number in the memo must trace, after rounding, to a source in this order: this run's tool results, the metric definitions, the question, the system prompt.
    - Shortlist rows are checked field by field against that player.
+   - The shortlist table may have no blank cells.
    - Player paragraphs are checked against that player.
    - The memo must have its Assumptions and Caveats sections.
    - Nothing that looks like a secret may appear.
@@ -132,7 +133,7 @@ No eval run yet: it needs API credentials and costs money. A full run of `python
   - Some text checks are patterns.
   - The quality of the prose is not scored.
   - One run per question is one sample of an output that varies.
-- **Cost per question** is not known until the first real run. The app, the CLI and the eval table all report it, measured from the API's token counts.
+- **Cost per question** depends on how many tool calls and repair rounds it takes. Example 1 cost $0.0381 (3 requests, 2 tool calls, prompt cache read on requests 2 and 3). The app, the CLI and the eval table all report the measured cost.
 - **The app is meant for one person on one machine.** It shares one read-only database connection.
 
 ## Project layout

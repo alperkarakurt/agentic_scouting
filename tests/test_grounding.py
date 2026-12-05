@@ -234,3 +234,20 @@ def test_a_finishing_table_is_checked_field_by_field():
     assert report["traced"]["tool results (that player's row)"] == 4   # minutes, goals, mean, p_better_pct
     swapped = FINISHING_MEMO.replace("| 31 | 1.57 |", "| 31 | 4.61 |")   # the top of the interval, not the mean
     assert checks(grounding.check(swapped, [FINISHING], QUESTION, GLOSSARY)) == ["table cell is not this player's value"]
+
+
+# ---------- empty cells ----------
+
+def test_an_empty_column_is_one_problem():
+    """A column with no value for any player is reported once, naming the column."""
+    memo = GOOD.replace("| ball_recoveries_p90 |\n|---|---|---|---|---|", "| ball_recoveries_p90 | interceptions_p90 |\n|---|---|---|---|---|---|")
+    memo = memo.replace("| 9.22 (100.0) |", "| 9.22 (100.0) | |").replace("| 7.94 (98.3) |", "| 7.94 (98.3) | – |")
+    report = run(memo)
+    assert checks(report) == ["empty table cells"]
+    assert "'interceptions_p90'" in report["problems"][0]["where"]
+    assert "blank for 2 of 2 players" in report["problems"][0]["detail"]
+
+
+def test_a_missing_last_cell_counts_as_empty():
+    memo = GOOD.replace("| 2,438 | 7.94 (98.3) |", "| 2,438 |")
+    assert "empty table cells" in checks(run(memo))

@@ -110,7 +110,8 @@ Similarity column only when similarity was asked. Each metric cell is "value (pe
 "7.94 (98.3)"; if a tool gave you only the percentile, write just "(98.3)". For a finishing_skill \
 shortlist, head the columns with its field names instead (for example goals, above_per100_mean, \
 p_better_pct), one plain value per cell, and copy its team and minutes as they are. Every number in a row \
-must be that player's own, from a tool result about that player. Leave the table out if there is no \
+must be that player's own, from a tool result about that player. Add a column only if you have its value \
+for every player in the table: no blank cells (the check rejects them). Leave the table out if there is no \
 shortlist (for example, when you must ask which player the scout means, or when the answer is about teams).
 
 ## Players

@@ -272,6 +272,21 @@ def check_row(cells, headers, record, all_sources, problems, line_no):
     return verdicts
 
 
+EMPTY_CELLS = {"", "-", "–", "—", "n/a", "na", "?"}
+
+
+def check_empty_cells(headers, rows, start, problems):
+    """One problem per column with blank cells ("" or a dash). A blank cell
+    states no number, so nothing else would notice it, but a scout reads it
+    as missing data. The repair round then fills the column or drops it."""
+    for column, header in enumerate(headers):
+        empty = [row for row in rows if column >= len(row[1]) or plain(row[1][column]).lower() in EMPTY_CELLS]
+        if empty:
+            problems.append({"check": "empty table cells", "where": f"line {start + 1}, column {header!r}",
+                             "detail": f"blank for {len(empty)} of {len(rows)} players; fill it from a tool result "
+                                       f"for every player, or remove the column"})
+
+
 def check_table(lines, records, all_sources, problems):
     """The shortlist table (header starting with Player). Returns the line
     numbers it covers and one verdict per number in its rows."""
@@ -289,6 +304,7 @@ def check_table(lines, records, all_sources, problems):
         if not lines[i].strip().startswith("|"):
             break
         covered.add(i)   # the separator row too, so it is not read as a paragraph
+    check_empty_cells(headers, table_rows(lines, start), start, problems)
     for i, cells in table_rows(lines, start):
         name = player_cell(cells[0])
         key = find_player(records, name)
