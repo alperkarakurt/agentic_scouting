@@ -7,11 +7,10 @@ One wedge per metric. Its length is the player's percentile (0-100) within
 the position group, and its colour is the metric's category. Goalkeepers get
 no chart: the 17 metrics describe outfield play.
 
-Design (the dataviz skill's rules): the four category colours are the first
-four slots of its reference palette, in order, checked with its colour-blind
-validator; text is always ink, never a category colour; 2 px white gaps
-separate the wedges; gridlines are solid hairlines; every spoke is labelled
-with its value, because a PNG has no hover to look it up.
+Design: the four category colours come from a palette checked for
+colour-blind separation; text is always ink, never a category colour; 2 px
+white gaps separate the wedges; gridlines are solid hairlines; every spoke is
+labelled with its value, because a PNG has no hover to look it up.
 """
 
 import argparse
